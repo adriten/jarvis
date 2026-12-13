@@ -13,3 +13,7 @@ Prueba el estado con `jarvis status`. El servicio local se comunica por el puert
 Di «Pregunta a ChatGPT, ¿qué es un bit?» o escribe «/codex ¿qué es un bit?». Revisa la transcripción en el panel y pulsa Enviar. Si cancelas o dejas pasar un minuto, Jarvis no envía la consulta. Este acceso requiere el panel, incluso si se desactivan las confirmaciones de otras herramientas.
 
 La pregunta se añade al hilo local de Cloudroom configurado en `cloudroom.thread` y `cloudroom.host` en la configuración personal. Codex usa su sesión en línea y el contexto de ese hilo. Jarvis no adjunta audio, archivos ni su historial. Si el hilo está ocupado, la consulta queda en cola. Solo se muestra una respuesta con el identificador de esa solicitud. Si tardase más de tres minutos, consulta Cloudroom. Interrumpir Jarvis después del envío no cancela lo enviado.
+
+## Si falla Qwen
+
+Para preguntas de voz o del panel, Jarvis ofrece enviar la pregunta original a Codex si el modelo local falla, corta la respuesta, no devuelve contenido útil ni resultado de herramienta, agota sus pasos o pasa 120 segundos sin generar texto. El límite se aplica a cada ronda del modelo y se ajusta con `cloudroom.stall_seconds`. Pulsa Enviar para autorizar o Cancelar para mantener la consulta local. No se repiten acciones ya realizadas. Una respuesta incorrecta pero completa no activa este mecanismo. En ese caso usa «Pregunta a ChatGPT» y formula la pregunta.

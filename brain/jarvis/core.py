@@ -30,7 +30,7 @@ from jarvis.config import Config, ensure_dirs
 from jarvis.jobs import Job, JobManager
 from jarvis.learning import Learning
 from jarvis.listener import Listener
-from jarvis.llm import OllamaClient, strip_tool_call_text
+from jarvis.llm import LLMError, OllamaClient, strip_tool_call_text
 from jarvis.memory import Memory, ScheduledItem
 from jarvis.prompts import build_system_prompt, classify_confirmation, with_context
 from jarvis.scheduler import Scheduler
@@ -598,13 +598,61 @@ class Assistant:
             with contextlib.suppress(asyncio.CancelledError):
                 await self._turn_task
 
-        self._turn_task = asyncio.create_task(self._run_turn(text, turn_id, speak))
+        self._turn_task = asyncio.create_task(self._answer(text, turn_id, speak, source))
         try:
             return await self._turn_task
         except asyncio.CancelledError:
             return ""
 
-    async def _ask_cloudroom(self, query: str, speak: bool) -> str:
+    async def _answer(self, text: str, turn_id: str, speak: bool, source: str) -> str:
+        try:
+            return await self._run_turn(text, turn_id, speak)
+        except LLMError as exc:
+            self.speaker.stop()
+            reason = str(exc)
+            if source not in {"voice", "ui"} or not self.cfg.get("cloudroom.thread"):
+                await self._fail(reason, turn_id, speak)
+                return ""
+            # Discard partial text. Never forward the transcript, tool results
+            # or internal prompt, and never retry actions via the other agent.
+            self.broadcast({"type": "reply_done", "turn": turn_id, "text": "", "replace": True})
+            try:
+                return await self._ask_cloudroom(text, speak, reason=reason)
+            finally:
+                if self.state == THINKING:
+                    self.set_state(IDLE)
+
+    async def _local_stream(self, convo, tool_schemas):
+        # Apply the deadline only while waiting for model output. A tool or
+        # its permission dialog may legitimately take longer.
+        limit = float(self.cfg.get("cloudroom.stall_seconds", 120))
+        try:
+            async with contextlib.aclosing(self.llm.chat_stream(convo, tool_schemas)) as stream:
+                loop = asyncio.get_running_loop()
+                deadline = loop.time() + limit
+                while True:
+                    async with asyncio.timeout_at(deadline):
+                        chunk = await anext(stream, None)
+                    if chunk is None:
+                        break
+                    if chunk.kind == "error":
+                        log.warning("Ollama: %s", chunk.text)
+                        raise LLMError("El modelo local ha fallado.")
+                    if chunk.kind == "text" and chunk.text.strip():
+                        deadline = loop.time() + limit
+                    yield chunk
+                    if chunk.kind == "done":
+                        return
+        except TimeoutError as exc:
+            raise LLMError("El modelo local tarda demasiado.") from exc
+        except LLMError:
+            raise
+        except Exception as exc:
+            log.exception("Local stream failed")
+            raise LLMError("Falló la conexión con el modelo local.") from exc
+        raise LLMError("Se interrumpió la respuesta local.")
+
+    async def _ask_cloudroom(self, query: str, speak: bool, *, reason: str = "") -> str:
         # Only the panel can authorize a hand-off, even when voice approvals are enabled.
         if not query:
             return await self._quick_reply("Di Pregunta a ChatGPT y después tu pregunta.", speak)
@@ -615,6 +663,8 @@ class Assistant:
         if not thread or not host:
             return await self._quick_reply("Falta configurar el hilo de Cloudroom.", speak)
         prompt = "¿Enviar esta pregunta a ChatGPT? Confirma en el panel de Jarvis."
+        if reason:
+            prompt = f"{reason} {prompt}"
         key = uuid.uuid4().hex
         future = asyncio.get_running_loop().create_future()
         self._pending_confirm = {"id": key, "future": future, "prompt": prompt,
@@ -803,9 +853,8 @@ class Assistant:
             for round_no in range(rounds):
                 assistant_text = ""
                 calls = []
-                error = ""
 
-                async for chunk in self.llm.chat_stream(convo, tool_schemas):
+                async for chunk in self._local_stream(convo, tool_schemas):
                     if chunk.kind == "text":
                         assistant_text += chunk.text
                         self.broadcast({"type": "reply_delta", "turn": turn_id, "text": chunk.text})
@@ -826,12 +875,6 @@ class Assistant:
                             round_no, st.get("prompt_eval_count", 0), st.get("prompt_eval_duration", 0) / 1e6,
                             st.get("eval_count", 0), st.get("eval_duration", 0) / 1e6, st.get("load_duration", 0) / 1e6,
                         )
-                    elif chunk.kind == "error":
-                        error = chunk.text
-
-                if error:
-                    await self._fail(f"The local model failed: {error}", turn_id, speak)
-                    return ""
 
                 assistant_text = strip_tool_call_text(assistant_text)
                 if calls:
@@ -879,7 +922,7 @@ class Assistant:
                     convo.append({"role": "tool", "content": result, "tool_name": call.name})
                 self.set_state(THINKING)
             else:
-                final_text = "That needed more steps than I'm allowed. Ask me again, more specifically."
+                raise LLMError("El modelo local agotó sus pasos sin terminar.")
 
             if speak and not clipped:
                 rest = stream.flush()
@@ -892,7 +935,9 @@ class Assistant:
                 # Silence is the worst possible answer, so fall back to what the
                 # tool actually reported.
                 last_result = getattr(self, "_last_tool_result", "")
-                final_text = last_result.removeprefix("Error: ") if last_result else "Done."
+                if not last_result or last_result.startswith("Error:"):
+                    raise LLMError("El modelo local no dio una respuesta.")
+                final_text = last_result
                 if speak:
                     self.speaker.say(for_speech(final_text))
 
@@ -918,7 +963,7 @@ class Assistant:
                 self.set_state(IDLE)
             return final_text
 
-        except asyncio.CancelledError:
+        except (asyncio.CancelledError, LLMError):
             raise
         except Exception as exc:
             log.exception("turn failed")

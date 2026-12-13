@@ -320,7 +320,7 @@ function onDelta(msg) {
 
 function onDone(msg) {
   const turn = turnFor(msg.turn);
-  if (typeof msg.text === "string" && msg.text.length >= turn.text.length) turn.text = msg.text;
+  if (typeof msg.text === "string" && (msg.replace || msg.text.length >= turn.text.length)) turn.text = msg.text;
   turn.streaming = false;
   paintReply(turn);
   state.caption = turn.text.slice(-160);

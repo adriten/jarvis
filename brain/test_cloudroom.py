@@ -54,3 +54,70 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
                 "thread":{"id":"t","providerId":"codex"},"environment":{"hostId":"other"}})) as cli:
             self.assertIn("No envié",await cloudroom.ask("t","h","consulta"))
             cli.assert_awaited_once_with("show","t")
+
+
+class FallbackTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        from jarvis.llm import ChatChunk
+        self.chunk = ChatChunk
+        a = self.a = Assistant.__new__(Assistant)
+        a.cfg = Mock()
+        settings = {"cloudroom.thread": "t", "cloudroom.host": "h",
+                    "cloudroom.stall_seconds": 0.1}
+        a.cfg.get.side_effect = settings.get
+        a._pending_confirm = a._turn_task = None
+        a._last_turn_at = 0
+        a._failed_calls = set()
+        a._blocked_tools = set()
+        a._system_prompt = "private"
+        a.messages = [{"role": "user", "content": "private"}]
+        a._frontmost_app = a._fresh_knowledge = a._rephrase_of_last = lambda *args: None
+        a.memory, a.speaker, a.llm, a.learning = Mock(), Mock(), Mock(), Mock()
+        a.scheduler, a.jobs = Mock(), Mock()
+        a.learning.note_preference = AsyncMock()
+        a.learning.detect_correction.return_value = a.learning.find_skill.return_value = None
+        a._fast_path = AsyncMock(return_value=None)
+        a.set_state = lambda state, *args: setattr(a, "state", state)
+        a._schedule_followup = Mock()
+        a.broadcast = Mock()
+        a.earcons = Mock()
+        a._current_text = ""
+        a.clients = set()
+
+    async def test_failures_offer_only_original_question(self):
+        for case in ("error", "empty", "cut", "timeout"):
+            async def stream(*args):
+                if case == "timeout":
+                    await asyncio.Event().wait()
+                elif case == "error":
+                    yield self.chunk("error", text="offline")
+                elif case == "cut":
+                    yield self.chunk("text", text="respuesta parcial")
+                else:
+                    yield self.chunk("done")
+
+            self.a.llm.chat_stream = stream
+            prompt = asyncio.Event()
+            self.a.broadcast.side_effect = lambda e: prompt.set() if e["type"]=="confirm_request" else None
+            with patch.object(cloudroom, "ask", AsyncMock(return_value="Respuesta")) as ask:
+                task = asyncio.create_task(self.a.handle_input("¿Qué es el sol?", source="voice", speak=False))
+                await asyncio.wait_for(prompt.wait(), 2)
+                ask.assert_not_awaited()
+                self.a.resolve_confirmation_from_ui(self.a._pending_confirm["id"], True)
+                self.assertEqual(await task, "Respuesta")
+                ask.assert_awaited_once_with("t", "h", "¿Qué es el sol?")
+
+    async def test_success_and_stop_stay_local(self):
+        async def stream(*args):
+            yield self.chunk("text", text="Respuesta local")
+            yield self.chunk("done")
+        a = self.a
+        a.llm.chat_stream = stream
+        a._ask_cloudroom = AsyncMock()
+        self.assertEqual(await a.handle_input("¿Hola?", "ui", False), "Respuesta local")
+        async def cancelled(*args):
+            raise asyncio.CancelledError
+            yield
+        a.llm.chat_stream = cancelled
+        self.assertEqual(await a.handle_input("¿Hola?", "ui", False), "")
+        a._ask_cloudroom.assert_not_awaited()
