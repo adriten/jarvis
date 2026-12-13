@@ -119,6 +119,10 @@ class Server:
             "voices": self.assistant.speaker.voices(),
             "history": [t for t in self.assistant.memory.recent_turns(24) if t["role"] in ("user", "assistant")],
         })
+        pending = self.assistant._pending_confirm
+        if pending and pending.get("screen_only"):
+            client.send_event({"type": "confirm_request", **{
+                k: pending[k] for k in ("id", "prompt", "detail", "screen_only")}})
         try:
             async for msg in ws:
                 if msg.type != WSMsgType.TEXT:

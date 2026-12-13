@@ -24,7 +24,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from jarvis import tools as tools_mod
+from jarvis import cloudroom, tools as tools_mod
 from jarvis.audio import AudioInput, AudioOutput, MicUnavailable
 from jarvis.config import Config, ensure_dirs
 from jarvis.jobs import Job, JobManager
@@ -562,6 +562,9 @@ class Assistant:
             return ""
 
         if self._pending_confirm is not None:
+            if self._pending_confirm.get("screen_only"):
+                self.broadcast({"type": "notice", "text": "Elige Enviar o Cancelar en el panel de Jarvis."})
+                return ""
             verdict = classify_confirmation(text)
             if verdict is not None:
                 self.broadcast({"type": "transcript", "role": "user", "text": text, "turn": "confirm"})
@@ -575,6 +578,16 @@ class Assistant:
         self._current_text = text
         self.broadcast({"type": "transcript", "role": "user", "text": text, "turn": turn_id})
         self.memory.log_turn("user", text)
+
+        query = cloudroom.question(text)
+        if query is not None and source in {"voice", "ui"}:
+            if self._turn_task and not self._turn_task.done():
+                return await self._quick_reply("Termina o cancela la tarea anterior primero.", speak)
+            self._turn_task = asyncio.create_task(self._ask_cloudroom(query, speak))
+            try:
+                return await self._turn_task
+            except asyncio.CancelledError:
+                return ""
 
         handled = await self._fast_path(text, speak)
         if handled is not None:
@@ -590,6 +603,43 @@ class Assistant:
             return await self._turn_task
         except asyncio.CancelledError:
             return ""
+
+    async def _ask_cloudroom(self, query: str, speak: bool) -> str:
+        # Only the panel can authorize a hand-off, even when voice approvals are enabled.
+        if not query:
+            return await self._quick_reply("Di Pregunta a ChatGPT y después tu pregunta.", speak)
+        if len(query) > 2000:
+            return await self._quick_reply("Reduce la consulta a dos mil caracteres.", speak)
+        thread = self.cfg.get("cloudroom.thread")
+        host = self.cfg.get("cloudroom.host")
+        if not thread or not host:
+            return await self._quick_reply("Falta configurar el hilo de Cloudroom.", speak)
+        prompt = "¿Enviar esta pregunta a ChatGPT? Confirma en el panel de Jarvis."
+        key = uuid.uuid4().hex
+        future = asyncio.get_running_loop().create_future()
+        self._pending_confirm = {"id": key, "future": future, "prompt": prompt,
+                                 "detail": query, "screen_only": True}
+        self.set_state(CONFIRM, "Cloudroom")
+        self.broadcast({"type": "confirm_request", "id": key, "prompt": prompt,
+                        "detail": query, "screen_only": True})
+        if speak:
+            self.speaker.say(prompt)
+        try:
+            async with asyncio.timeout(60):
+                approved = await future
+        except TimeoutError:
+            approved = False
+        finally:
+            self._resolve_confirmation(False, spoken=False)
+            self.set_state(IDLE)
+        if not approved:
+            return await self._quick_reply("Consulta cancelada.", speak)
+        self.set_state(THINKING, "Cloudroom")
+        try:
+            answer = await cloudroom.ask(thread, host, query)
+        finally:
+            self.set_state(IDLE)
+        return await self._quick_reply(answer, speak)
 
     async def _fast_path(self, text: str, speak: bool) -> str | None:
         """Handle the handful of commands that should never wait for a model."""

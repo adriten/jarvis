@@ -7,3 +7,9 @@ Escribe «¿Qué hora es?» o pulsa «mic off» y di «Hey Jarvis» cuando el mi
 El perfil inicial está en `config.local.example.json`. La aplicación lee `~/.jarvis/config.json` y guarda historial y memoria en `~/.jarvis/jarvis.db`. Para restaurar el perfil, cierra Jarvis, guarda una copia de tu configuración actual y sustituye el archivo de configuración por el ejemplo. Requiere Ollama con `gemma4:12b` y los modelos de voz descargados. El instalador original usa otros valores.
 
 Prueba el estado con `jarvis status`. El servicio local se comunica por el puerto 8765. Otros programas del Mac pueden acceder a él. El perfil limita las herramientas a abrir apps, recordar, consultar recuerdos, programar y revisar temporizadores, notificar y controlar multimedia.
+
+## Consultar a Codex en Cloudroom
+
+Di «Pregunta a ChatGPT, ¿qué es un bit?» o escribe «/codex ¿qué es un bit?». Revisa la transcripción en el panel y pulsa Enviar. Si cancelas o dejas pasar un minuto, Jarvis no envía la consulta. Este acceso requiere el panel, incluso si se desactivan las confirmaciones de otras herramientas.
+
+La pregunta se añade al hilo local de Cloudroom configurado en `cloudroom.thread` y `cloudroom.host` en la configuración personal. Codex usa su sesión en línea y el contexto de ese hilo. Jarvis no adjunta audio, archivos ni su historial. Si el hilo está ocupado, la consulta queda en cola. Solo se muestra una respuesta con el identificador de esa solicitud. Si tardase más de tres minutos, consulta Cloudroom. Interrumpir Jarvis después del envío no cancela lo enviado.

@@ -413,6 +413,12 @@ function showConfirm(msg) {
     '<p class="q"></p><p class="detail"></p>' +
     '<div class="actions"><button class="btn label yes" type="button">yes</button>' +
     '<button class="btn label no" type="button">no</button></div>';
+  if (msg.screen_only) {
+    card.querySelector(".cardTop").textContent = "Cloudroom · Codex";
+    card.querySelector(".yes").textContent = "Enviar";
+    card.querySelector(".no").textContent = "Cancelar";
+    card.querySelector(".detail").style.cssText = "max-height:90px;overflow:auto;overflow-wrap:anywhere";
+  }
   card.querySelector(".q").textContent = msg.prompt || "Proceed?";
   const detail = card.querySelector(".detail");
   if (msg.detail) detail.textContent = msg.detail; else detail.remove();
@@ -424,7 +430,7 @@ function showConfirm(msg) {
   card.querySelector(".no").addEventListener("click", () => answer(false));
   state.confirm = { id: msg.id, card };
   el.rail.appendChild(card);
-  if (!MINI) card.querySelector(".yes").focus();
+  if (!MINI) card.querySelector(msg.screen_only ? ".no" : ".yes").focus();
 }
 
 function dismissConfirm(id) {
