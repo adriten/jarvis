@@ -14,7 +14,7 @@ def key(value):
 
 
 def catalog():
-    for folder, pattern in (("skills", "*/SKILL.md"), ("biblioteca-skills", "*/*/SKILL.md")):
+    for folder, pattern in (("skills", "*/SKILL.md"), ("biblioteca-skills", "**/SKILL.md")):
         base = ROOT / folder
         for path in sorted(base.glob(pattern)):
             if path.is_file() and path.resolve().is_relative_to(base.resolve()):
@@ -38,12 +38,14 @@ def request(text):
         name = key(path.parent.name)
         if use and name == query:
             matches.append(path)
-        elif search and all(word in key(path.parent.parent.name + " " + name) for word in query.split()):
+        elif search and all(word in key(" ".join(path.parent.relative_to(ROOT).parts[1:])) for word in query.split()):
             matches.append(path)
     if not matches:
         return "No encontré esa skill. " + HELP
     if search:
         names = ", ".join(p.parent.name for p in matches[:8])
+        if len(matches) == 1:
+            return f"1 coincidencia. {names}."
         return f"{len(matches)} coincidencias. {names}." + (" Afina la búsqueda." if len(matches) > 8 else "")
     if len(matches) != 1:
         return "Hay varias guías con ese nombre. No he aplicado ninguna."
