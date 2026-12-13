@@ -55,11 +55,13 @@ class AudioInput:
         self._sd = None
         self.dropped = 0
         self.started_at = 0.0
+        self.last_frame = 0.0
 
     def start(self) -> None:
         import sounddevice as sd
 
         self._sd = sd
+        self.last_frame = 0.0
         try:
             self._stream = sd.InputStream(
                 samplerate=SAMPLE_RATE,
@@ -83,6 +85,7 @@ class AudioInput:
             return "default"
 
     def _callback(self, indata, frames, time_info, status) -> None:  # audio thread
+        self.last_frame = time.monotonic()
         if status:
             log.debug("input status: %s", status)
         try:

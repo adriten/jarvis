@@ -116,7 +116,7 @@ FAST_TOOLS: list[tuple[re.Pattern, str, Any]] = [
 ]
 
 
-_WAKE = re.compile(r"^(?:(?:hey|hi|ok|okay|yo)[ ,]+)?(?:jarvis|jervis|jarvi|travis|harvest|j\w{3,6}s|drive a s|there)\b[,.!]*\s*")
+_WAKE = re.compile(r"^(?:(?:hey|hi|ok|okay|yo|oye|ey|hola)[ ,]+)?(?:jarvis|harvis|yarvis|jervis|jarvi|travis|harvest|j\w{3,6}s|drive a s|there)\b[,.!]*\s*")
 _POLITE = re.compile(r"^(?:can you|could you|would you|will you|please|go ahead and|i want you to|i need you to|just)\s+")
 _TRAILING = re.compile(r"\s+(?:for me|please|now|right now|real quick|thanks|thank you)$")
 _ACTION = re.compile(r"^(close|quit|kill|exit|open|launch|play|pause|skip|next|mute|unmute|turn|set|lock|search|go to)\b")
@@ -130,7 +130,7 @@ def normalise_command(text: str) -> str:
     instant path is anchored on the verb, so all of that has to go first.
     """
     t = (text or "").lower().replace("\u2019", "'").replace("'", "")
-    t = re.sub(r"[,!?]", " ", t)
+    t = re.sub(r"[,!?¿¡]", " ", t)
     t = re.sub(r"\.(\s|$)", r" . ", t)           # sentence breaks, but keep youtube.com
     sentences = [x.strip() for x in t.split(" . ") if x.strip()]
     if len(sentences) > 1 and _ACTION.match(_WAKE.sub("", sentences[-1])) and re.search(r"\b(it|that|this)\b", sentences[-1]):
@@ -308,10 +308,12 @@ class Assistant:
         try:
             await asyncio.wait_for(loop.run_in_executor(None, self.audio_in.start), timeout=15)
         except asyncio.TimeoutError:
+            self.set_listening(False)
             self._mic_status = "blocked"
             log.error("microphone did not open in time")
             return False
         except Exception as exc:
+            self.set_listening(False)
             self._mic_status = "unavailable"
             log.error("microphone unavailable: %s", exc)
             return False
@@ -319,12 +321,28 @@ class Assistant:
         if not self.listener.enabled:
             self.audio_in.stop()
             return False
-        self._mic_status = "ok"
+        self._mic_status = "starting"
+        asyncio.create_task(self._monitor_input(self.audio_in.started_at))
         if not self.listener.is_alive():
             self.listener.start()
         log.info("microphone live - wake word listening")
         self.broadcast(self.status())
         return True
+
+    async def _monitor_input(self, started: float) -> None:
+        # Opening a CoreAudio stream does not guarantee delivery after a device change.
+        while self.listener.enabled and self.audio_in.started_at == started:
+            now = time.monotonic()
+            last = self.audio_in.last_frame
+            if now - max(last, started) > 3:
+                self.set_listening(False)
+                self.broadcast({"type": "notice", "level": "warn",
+                                "text": "No llega audio. Comprueba el micrófono y vuelve a activarlo."})
+                return
+            if last and self._mic_status != "ok":
+                self._mic_status = "ok"
+                self.broadcast(self.status())
+            await asyncio.sleep(0.25 if not last else 1)
 
     async def _await_microphone(self, timeout: float = 900.0) -> None:
         """Poll for the permission grant so voice starts the moment it lands."""
@@ -340,6 +358,7 @@ class Assistant:
                 await self._open_microphone()
                 return
             if auth == "denied":
+                self.listener.set_enabled(False)
                 self._mic_status = "denied"
                 log.error("microphone access denied")
                 self.broadcast(self.status())
@@ -576,7 +595,7 @@ class Assistant:
         """Handle the handful of commands that should never wait for a model."""
         t = normalise_command(text)
 
-        if text.lower().strip(" ¿?¡!.") in {"qué hora es", "que hora es", "dime la hora"}:
+        if t in {"qué hora es", "que hora es", "dime la hora"}:
             return await self._quick_reply(datetime.now().strftime("Son las %H:%M."), speak)
 
         if t in {"para", "silencio", "stop", "cancel", "never mind", "nevermind", "shut up", "be quiet", "quiet", "stop talking", "forget it"}:
@@ -1290,6 +1309,7 @@ class Assistant:
     def set_listening(self, enabled: bool) -> None:
         self.listener.set_enabled(enabled)
         if enabled and self._mic_status in {"disabled", "denied", "unavailable", "blocked"}:
+            self._mic_status = "starting"
             asyncio.create_task(self._start_input())
         elif not enabled:
             self.audio_in.stop()

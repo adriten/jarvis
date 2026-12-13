@@ -671,7 +671,7 @@ function applyStatus() {
   if (typeof s.listening_enabled === "boolean") {
     state.listening = s.listening_enabled;
     el.micBtn.setAttribute("aria-pressed", String(!s.listening_enabled));
-    el.micText.textContent = s.listening_enabled ? "mic on" : "mic off";
+    el.micText.textContent = !state.listening ? "mic off" : s.mic === "ok" ? "mic on" : "mic…";
   }
   const perms = s.permissions || {};
   paintPerm(el.permAccess, perms.accessibility);
@@ -708,10 +708,7 @@ el.form.addEventListener("submit", (ev) => {
 });
 
 el.micBtn.addEventListener("click", () => {
-  state.listening = !state.listening;
-  el.micBtn.setAttribute("aria-pressed", String(!state.listening));
-  el.micText.textContent = state.listening ? "mic on" : "mic off";
-  send({ type: "set_listening", enabled: state.listening });
+  send({ type: "set_listening", enabled: !state.listening });
 });
 
 el.newBtn.addEventListener("click", () => {
