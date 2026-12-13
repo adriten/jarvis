@@ -59,7 +59,17 @@ class Server:
     def __init__(self, assistant: Assistant):
         self.assistant = assistant
         self.cfg = assistant.cfg
-        self.app = web.Application()
+        @web.middleware
+        async def local_only(request, handler):
+            port = self.cfg.get("server.port", 8765)
+            if request.host not in {f"127.0.0.1:{port}", f"localhost:{port}"}:
+                raise web.HTTPForbidden()
+            origin = request.headers.get("Origin")
+            if origin and origin != f"http://{request.host}":
+                raise web.HTTPForbidden()
+            return await handler(request)
+
+        self.app = web.Application(middlewares=[local_only])
         self._runner: web.AppRunner | None = None
         self._setup_routes()
 

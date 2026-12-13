@@ -65,7 +65,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
 
-        enableLoginItemOnce()
         PermissionsWindowController.requestMicrophoneOnFirstLaunch()
 
         // Opened by hand (Finder, Spotlight, Launchpad): show that it is alive.
@@ -108,15 +107,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             source.resume()
             signalSources.append(source)
         }
-    }
-
-    /// Always listening means running from login. Turned on once; if the user
-    /// switches it off from the menu, that choice sticks.
-    private func enableLoginItemOnce() {
-        let key = "JarvisLoginItemConfigured"
-        guard !UserDefaults.standard.bool(forKey: key) else { return }
-        UserDefaults.standard.set(true, forKey: key)
-        try? SMAppService.mainApp.register()
     }
 
     // MARK: - Brain state

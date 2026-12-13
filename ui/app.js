@@ -40,13 +40,13 @@ const el = {
 };
 
 const STATE_WORD = {
-  idle: "ready",
-  listening: "listening",
-  thinking: "thinking",
-  speaking: "speaking",
-  working: "working",
-  confirm: "confirm",
-  muted: "muted",
+  idle: "listo",
+  listening: "escuchando",
+  thinking: "pensando",
+  speaking: "hablando",
+  working: "trabajando",
+  confirm: "confirmar",
+  muted: "en silencio",
   error: "error",
 };
 
@@ -83,7 +83,7 @@ const state = {
   jobs: new Map(),
   confirm: null,
   timers: [],
-  listening: true,
+  listening: false,
   caption: "",
 };
 
@@ -154,7 +154,7 @@ function setConnected(up) {
   state.connected = up;
   el.conn.classList.toggle("up", up);
   el.conn.classList.toggle("down", !up);
-  el.connText.textContent = up ? "linked" : "reconnecting";
+  el.connText.textContent = up ? "en línea" : "conectando";
   if (!up) {
     Orb.setLevel(0);
     Orb.setState("idle");

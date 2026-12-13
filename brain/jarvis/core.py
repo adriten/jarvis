@@ -229,6 +229,10 @@ class Assistant:
         )
 
         load_all()
+        allowed = self.cfg.get("safety.allowed_tools")
+        if allowed is not None:
+            for name in set(tools_mod.REGISTRY).difference(allowed):
+                del tools_mod.REGISTRY[name]
         log.info("%d tools registered", len(tools_mod.REGISTRY))
         self.rebuild_system_prompt()
         self._restore_conversation()
@@ -240,7 +244,7 @@ class Assistant:
         await self._start_audio()
 
         await self.scheduler.start()
-        asyncio.create_task(self._preflight_permissions())
+        # Request automation access only when a feature actually needs it.
         # Finish warming before declaring ready. Nobody is talking to Jarvis in
         # the first few seconds after launch, and doing this lazily instead
         # means the first thing they DO say waits out the whole model load.
@@ -272,11 +276,20 @@ class Assistant:
         except Exception as exc:
             log.error("speaker unavailable: %s", exc)
 
+        if not self.listener.enabled:
+            self._mic_status = "disabled"
+            return
+        await self._start_input()
+
+    async def _start_input(self) -> None:
         from jarvis.audio import mic_authorization
 
         auth = mic_authorization()
         if auth == "denied":
             self._mic_status = "denied"
+            self.listener.set_enabled(False)
+            self.broadcast(self.status())
+            self.broadcast({"type": "notice", "level": "warn", "text": "Permite el micrófono para Jarvis en Ajustes del Sistema."})
             log.error("microphone access denied - enable it in System Settings > Privacy & Security > Microphone")
             return
 
@@ -303,6 +316,9 @@ class Assistant:
             log.error("microphone unavailable: %s", exc)
             return False
 
+        if not self.listener.enabled:
+            self.audio_in.stop()
+            return False
         self._mic_status = "ok"
         if not self.listener.is_alive():
             self.listener.start()
@@ -318,6 +334,8 @@ class Assistant:
         while time.monotonic() < deadline:
             await asyncio.sleep(2.0)
             auth = mic_authorization()
+            if not self.listener.enabled:
+                return
             if auth == "authorized":
                 await self._open_microphone()
                 return
@@ -424,6 +442,7 @@ class Assistant:
             "tts": "ready" if self.speaker.ready else "off",
             "wake": self.listener.wake_ready,
             "mic": self._mic_status,
+            "muted": not self.listener.enabled,
             "listening_enabled": self.listener.enabled,
             "state": self.state,
             "jobs": [j.as_event() for j in self.jobs.active()],
@@ -557,13 +576,16 @@ class Assistant:
         """Handle the handful of commands that should never wait for a model."""
         t = normalise_command(text)
 
-        if t in {"stop", "cancel", "never mind", "nevermind", "shut up", "be quiet", "quiet", "stop talking", "forget it"}:
+        if text.lower().strip(" ¿?¡!.") in {"qué hora es", "que hora es", "dime la hora"}:
+            return await self._quick_reply(datetime.now().strftime("Son las %H:%M."), speak)
+
+        if t in {"para", "silencio", "stop", "cancel", "never mind", "nevermind", "shut up", "be quiet", "quiet", "stop talking", "forget it"}:
             self.interrupt("user asked")
             return ""
 
-        if t in {"go to sleep", "stop listening", "mute", "mute yourself", "sleep"}:
+        if t in {"deja de escuchar", "apaga el micrófono", "go to sleep", "stop listening", "mute", "mute yourself", "sleep"}:
             self.set_listening(False)
-            await self.say("Going quiet. Say nothing more.", force=True)
+            await self.say("Micrófono apagado.", force=True)
             return ""
 
         if t in {"what time is it", "whats the time", "what's the time", "the time", "time"}:
@@ -1253,7 +1275,7 @@ class Assistant:
     def activate(self) -> None:
         """Hotkey or orb click: start listening now, or interrupt if talking."""
         if self._mic_status != "ok":
-            self.broadcast({"type": "notice", "level": "warn", "text": "The microphone is not available."})
+            self.broadcast({"type": "notice", "level": "warn", "text": "Activa el micrófono con «mic off» y permite el acceso en macOS."})
             return
         self._stop_output()
         if self.state == LISTENING and self.listener.mode == Listener.CAPTURE:
@@ -1267,7 +1289,11 @@ class Assistant:
 
     def set_listening(self, enabled: bool) -> None:
         self.listener.set_enabled(enabled)
-        self.cfg.set("listening.enabled", enabled)
+        if enabled and self._mic_status in {"disabled", "denied", "unavailable", "blocked"}:
+            asyncio.create_task(self._start_input())
+        elif not enabled:
+            self.audio_in.stop()
+            self._mic_status = "disabled"
         self.set_state(IDLE if enabled else MUTED)
         self.broadcast(self.status())
 

@@ -50,7 +50,7 @@ def build_system_prompt(cfg, memory) -> str:
     honorific = (cfg.get("address_as") or "").strip()
     if honorific:
         prompt += PERSONALITY_HONORIFIC.format(honorific=honorific)
-    return prompt
+    return prompt + "\nResponde siempre en español, salvo que el usuario solicite otro idioma. Usa solo las herramientas disponibles."
 
 
 def context_header(cfg, frontmost: str | None = None, extra: str | None = None) -> str:
@@ -91,7 +91,7 @@ def classify_confirmation(text: str) -> bool | None:
     t = " ".join((text or "").lower().strip().strip(".!?").split())
     if not t:
         return None
-    if t in CONFIRM_YES:
+    if t in CONFIRM_YES or t in {"sí", "si", "confirmo", "adelante"}:
         return True
     if t in CONFIRM_NO:
         return False

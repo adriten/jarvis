@@ -68,6 +68,8 @@ class Speaker:
 
     # ------------------------------------------------------------- synthesis
     def _lang_for(self, voice: str) -> str:
+        if voice.startswith(("em_", "ef_")):
+            return "es"
         return "en-gb" if voice.startswith(BRITISH_PREFIXES) else "en-us"
 
     def synth(self, text: str, voice: str | None = None, speed: float | None = None):

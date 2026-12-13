@@ -1,0 +1,8 @@
+{
+  "llm": {"model":"gemma4:12b","vision_model":"gemma4:12b","num_ctx":4096,"keep_alive":"3m"},
+  "voice": {"voice":"em_santa","speed":1.0},
+  "listening": {"enabled":false,"followup_seconds":0,"end_silence_ms":950},
+  "claude": {"mode":"off"},
+  "location": {"units":"metric"},
+  "safety": {"confirm_risky":true,"allowed_tools":["open_app","remember","recall","set_timer","timers","notify","media_control"]}
+}

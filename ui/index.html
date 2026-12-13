@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="es">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -26,11 +26,11 @@
       <span class="conn" id="conn" role="status" aria-label="Connection">
         <i class="dot" aria-hidden="true"></i><span class="label" id="connText">connecting</span>
       </span>
-      <button class="btn label" id="newBtn" type="button" title="New conversation">new</button>
-      <button class="btn label" id="micBtn" type="button" aria-pressed="false" title="Mute the microphone">
-        <span id="micText">mic on</span>
+      <button class="btn label" id="newBtn" type="button" title="New conversation">nuevo</button>
+      <button class="btn label" id="micBtn" type="button" aria-pressed="false" title="Activar o apagar la escucha">
+        <span id="micText">mic off</span>
       </button>
-      <button class="btn label" id="settingsBtn" type="button" aria-expanded="false" aria-controls="drawer" title="Settings">settings</button>
+      <button class="btn label" id="settingsBtn" type="button" aria-expanded="false" aria-controls="drawer" title="Settings">ajustes</button>
     </div>
   </header>
 
@@ -53,30 +53,30 @@
   <footer class="composer">
     <form id="composerForm" autocomplete="off">
       <span class="caret" aria-hidden="true">&rsaquo;</span>
-      <input id="input" type="text" placeholder="type a command" aria-label="Type a command" spellcheck="false">
-      <button class="btn label send" id="sendBtn" type="submit">send</button>
+      <input id="input" type="text" placeholder="Escribe a Jarvis…" aria-label="Type a command" spellcheck="false">
+      <button class="btn label send" id="sendBtn" type="submit">enviar</button>
     </form>
-    <div class="hint label" id="hint">space to talk &middot; esc to stop</div>
+    <div class="hint label" id="hint">Pulsa la esfera para hablar &middot; Esc para parar</div>
   </footer>
 
   <aside class="drawer" id="drawer" aria-hidden="true" aria-label="Settings">
     <div class="drawerHead">
-      <span class="label big">settings</span>
-      <button class="btn label" id="drawerClose" type="button" aria-label="Close settings">close</button>
+      <span class="label big">ajustes</span>
+      <button class="btn label" id="drawerClose" type="button" aria-label="Close settings">cerrar</button>
     </div>
     <div class="drawerBody">
 
       <section class="group">
-        <h2 class="label">voice</h2>
+        <h2 class="label">voz</h2>
         <div class="row">
-          <label class="label" for="setVoice">voice</label>
+          <label class="label" for="setVoice">voz</label>
           <div class="ctl">
             <select id="setVoice" data-path="voice.voice"></select>
-            <button class="btn label" id="previewBtn" type="button">preview</button>
+            <button class="btn label" id="previewBtn" type="button">probar</button>
           </div>
         </div>
         <div class="row">
-          <label class="label" for="setSpeed">rate</label>
+          <label class="label" for="setSpeed">velocidad</label>
           <div class="ctl">
             <input type="range" id="setSpeed" data-path="voice.speed" min="0.6" max="1.6" step="0.05">
             <output class="num" id="setSpeedOut"></output>
@@ -85,23 +85,23 @@
       </section>
 
       <section class="group">
-        <h2 class="label">listening</h2>
+        <h2 class="label">escucha</h2>
         <div class="row">
-          <label class="label" for="setWake">wake sensitivity</label>
+          <label class="label" for="setWake">sensibilidad</label>
           <div class="ctl">
             <input type="range" id="setWake" data-path="listening.wake_threshold" min="0.15" max="0.9" step="0.05">
             <output class="num" id="setWakeOut"></output>
           </div>
         </div>
         <div class="row">
-          <label class="label" for="setPause">end-of-speech pause</label>
+          <label class="label" for="setPause">pausa al terminar</label>
           <div class="ctl">
             <input type="range" id="setPause" data-path="listening.end_silence_ms" min="300" max="2500" step="50">
             <output class="num" id="setPauseOut"></output>
           </div>
         </div>
         <div class="row">
-          <label class="label" for="setFollow">follow-up window</label>
+          <label class="label" for="setFollow">tiempo de seguimiento</label>
           <div class="ctl">
             <input type="range" id="setFollow" data-path="listening.followup_seconds" min="0" max="15" step="0.5">
             <output class="num" id="setFollowOut"></output>
@@ -110,9 +110,9 @@
       </section>
 
       <section class="group">
-        <h2 class="label">behaviour</h2>
+        <h2 class="label">comportamiento</h2>
         <div class="row">
-          <label class="label" for="setConfirm">confirm risky actions</label>
+          <label class="label" for="setConfirm">confirmar acciones de riesgo</label>
           <div class="ctl">
             <input type="checkbox" id="setConfirm" data-path="safety.confirm_risky" class="switch">
           </div>
@@ -130,10 +130,10 @@
       </section>
 
       <section class="group">
-        <h2 class="label">permissions</h2>
-        <div class="perm" id="permAccess"><span class="label">accessibility</span><span class="permVal label">unknown</span></div>
-        <div class="perm" id="permScreen"><span class="label">screen recording</span><span class="permVal label">unknown</span></div>
-        <p class="note">Granted in System Settings &rsaquo; Privacy &amp; Security. Jarvis re-checks on reconnect.</p>
+        <h2 class="label">permisos</h2>
+        <div class="perm" id="permAccess"><span class="label">accesibilidad</span><span class="permVal label">sin verificar</span></div>
+        <div class="perm" id="permScreen"><span class="label">grabación de pantalla</span><span class="permVal label">sin verificar</span></div>
+        <p class="note">Se gestionan en Ajustes del Sistema → Privacidad y seguridad.</p>
       </section>
 
     </div>
